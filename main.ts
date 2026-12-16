@@ -8,6 +8,8 @@
 // (any genre, any library you vendor under game/, or none), put your 3 or 4 PNG or JPEG screenshots
 // in screenshots/ (the first by name is the cover) and run it.
 //
+// Bazaar Spot-the-Difference: three hand-drawn scenes (bazaar night market, grassland pasture,
+// poplar sunset), seven differences per level, click either picture to mark a find.
 // Serve it locally with `node serve.ts`, then open http://localhost:8080.
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
