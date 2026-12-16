@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>巴扎夜市找不同 · Bazaar Spot-the-Difference</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;background:linear-gradient(180deg,#1b1035,#3b1454 55%,#6b1d3f);color:#fff;min-height:100vh}
+header{display:flex;align-items:center;gap:18px;padding:14px 26px 8px;flex-wrap:wrap}
+h1{margin:0;font-size:34px;letter-spacing:2px;text-shadow:0 3px 0 #0006}h1 span{color:#ffd166}
+.pill{background:#ffffff22;border:1px solid #ffffff44;border-radius:999px;padding:7px 16px;font-size:18px;font-weight:700}
+.pill b{color:#ffd166;font-size:24px}
+button{background:#ffd166;border:0;border-radius:999px;padding:9px 20px;font-size:17px;font-weight:800;cursor:pointer;color:#4a2400;box-shadow:0 3px 0 #b97f10}
+button:active{transform:translateY(2px)}button:disabled{opacity:.45;cursor:default}
+#boards{display:flex;gap:18px;justify-content:center;padding:10px 18px;flex-wrap:wrap}
+.board{text-align:center}.board h2{margin:2px 0 8px;font-size:20px;color:#ffe9b8}
+canvas{width:min(46vw,640px);height:auto;border:4px solid #ffd166;border-radius:14px;cursor:pointer;background:#222;box-shadow:0 10px 30px #0008}
+#msg{text-align:center;font-size:22px;font-weight:800;min-height:34px;color:#a7f3d0}
+#overlay{position:fixed;inset:0;background:#14082acc;display:none;align-items:center;justify-content:center;z-index:5}
+.card{background:linear-gradient(160deg,#fff7e0,#ffe3a3);color:#4a2400;border-radius:22px;padding:36px 52px;text-align:center;box-shadow:0 20px 60px #000a;max-width:90vw}
+.card h2{font-size:42px;margin:0 0 8px}.card p{font-size:20px;margin:6px 0}.stars{font-size:52px;color:#f59e0b;letter-spacing:8px}
+footer{text-align:center;opacity:.85;padding:4px 0 16px;font-size:15px}
+</style></head><body>
+<header>
+<h1>🏮 巴扎夜市<span>找不同</span></h1>
+<div class="pill" id="levelPill">第 1 关 · 夜市</div>
+<div class="pill">已找到 <b id="found">0</b> / 7</div>
+<div class="pill">还剩 <b id="left">7</b> 处</div>
+<div class="pill">⏱ <b id="time">0:00</b></div>
+<button id="hintBtn">💡 提示 (<span id="hints">2</span>)</button>
+<button id="restartBtn">↻ 重开本关</button>
+</header>
+<div id="msg">左右两图有 7 处不同，点任意一边的不同处！点错扣 5 秒。</div>
+<div id="boards">
+<div class="board"><h2>◀ 原图</h2><canvas id="cvL" width="640" height="480"></canvas></div>
+<div class="board"><h2>找不同 ▶</h2><canvas id="cvR" width="640" height="480"></canvas></div>
+</div>
+<footer>3 关：巴扎夜市 → 草原牧场 → 胡杨林日落 · 每关 7 处差异 · 提示每关 2 次 · 零外部资源，离线可玩</footer>
+<div id="overlay"><div class="card"><h2 id="ovTitle">🎉 过关！</h2><div class="stars" id="ovStars">★★★</div>
+<p id="ovText"></p><p><button id="nextBtn">下一关 ▶</button></p></div></div>
+<script>
+"use strict";
+const W=640,H=480;
+const LEVELS=[
+{name:"巴扎夜市",sky:["#241047","#7c2d5e"],ground:"#4a2c1a",kind:"market"},
+{name:"草原牧场",sky:["#7ec8e3","#dff6ff"],ground:"#58a447",kind:"grass"},
+{name:"胡杨林日落",sky:["#ff9a56","#ffd166"],ground:"#c97b3d",kind:"poplar"}];
+// element: [type,x,y,s,color]
+function scene(kind){
+ if(kind==="market")return[
+  ["moon",565,62,30,"#ffe9a8"],["star",70,50,10,"#fff"],["star",180,36,8,"#fff"],["star",330,55,9,"#fff"],["star",455,34,8,"#fff"],
+  ["lantern",90,120,26,"#ff4757"],["lantern",210,105,26,"#ffa502"],["lantern",330,122,26,"#ff4757"],["lantern",450,105,26,"#2ed573"],["lantern",560,125,26,"#ffa502"],
+  ["stall",110,330,120,"#e84118"],["stall",320,330,120,"#0097e6"],["stall",530,330,120,"#8c7ae6"],
+  ["melon",70,425,26,"#27ae60"],["melon",130,432,22,"#f39c12"],["melon",285,428,24,"#e74c3c"],["melon",355,433,20,"#27ae60"],["melon",495,428,24,"#f39c12"],["melon",565,433,21,"#e74c3c"],
+  ["drum",215,430,24,"#c0392b"],["pot",430,432,22,"#b9770e"],["camel",592,272,27,"#d4a05a"],["flag",320,205,30,"#ff4757"],["cat",180,452,18,"#57606f"]];
+ if(kind==="grass")return[
+  ["sun",80,70,34,"#ffd93b"],["cloud",230,60,30,"#fff"],["cloud",470,48,36,"#fff"],["cloud",580,95,26,"#fff"],
+  ["yurt",150,320,110,"#f5f0e6"],["yurt",470,315,95,"#efe6d8"],["tree",330,300,70,"#2e7d32"],["tree",590,330,55,"#388e3c"],
+  ["sheep",90,430,30,"#fff"],["sheep",215,448,26,"#fff"],["sheep",360,435,30,"#fff"],["sheep",520,448,26,"#fff"],["sheep",600,425,24,"#fff"],
+  ["horse",300,405,42,"#8d5a2b"],["fence",60,380,40,"#a9743f"],["fence",560,385,40,"#a9743f"],["flower",160,462,12,"#ff6b81"],["flower",430,465,12,"#ffa502"],["flag",150,225,28,"#e84118"]];
+ return[
+  ["sun",320,150,52,"#ffdf6b"],["cloud",110,70,30,"#ffe3c2"],["cloud",520,60,34,"#ffe3c2"],["bird",180,110,16,"#5b3a29"],["bird",450,95,14,"#5b3a29"],
+  ["poplar",90,330,120,"#d98e2b"],["poplar",230,345,100,"#e8a83e"],["poplar",420,340,110,"#d98e2b"],["poplar",560,330,95,"#e8a83e"],
+  ["camel",320,420,44,"#a9743f"],["camel",150,448,32,"#b98548"],["rock",500,450,26,"#8d6e63"],["rock",60,455,20,"#a1887f"],
+  ["grass",250,465,16,"#c9a227"],["grass",390,468,16,"#c9a227"],["grass",590,462,16,"#c9a227"],["tent",480,405,44,"#c0392b"]];
+}
+// 7 diffs per level: index into scene + change fn descriptor
+const DIFFS=[
+ [{i:5,c:"#2ed573"},{i:9,hide:1},{i:11,c:"#00b894"},{i:13,c:"#f39c12"},{i:18,hide:1},{i:20,dx:-46},{i:22,c:"#ff9f43"}],
+ [{i:0,c:"#ff8c42"},{i:4,c:"#ffe0ec"},{i:8,hide:1},{i:13,c:"#5b3a29"},{i:15,dx:44},{i:17,c:"#2ed573"},{i:18,c:"#3742fa"}],
+ [{i:0,dy:34},{i:3,hide:1},{i:5,c:"#b3541e"},{i:9,c:"#7c4a21"},{i:12,hide:1},{i:14,c:"#27ae60"},{i:16,c:"#0097e6"}]];
+let level=0,found=new Set(),hints=2,secs=0,timer=null,playing=false,hintIdx=-1,totalSecs=0;
+const $=id=>document.getElementById(id);
+let AC=null;function beep(f,d=.12,type="sine",g=.15){try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();const o=AC.createOscillator(),v=AC.createGain();o.type=type;o.frequency.value=f;v.gain.setValueAtTime(g,AC.currentTime);v.gain.exponentialRampToValueAtTime(.001,AC.currentTime+d);o.connect(v).connect(AC.destination);o.start();o.stop(AC.currentTime+d)}catch(e){}}
+function drawEl(x,t,px,py,s,c){
+ x.save();x.translate(px,py);
+ const circ=(a,b,r,col)=>{x.fillStyle=col;x.beginPath();x.arc(a,b,r,0,7);x.fill()};
+ const rect=(a,b,w,h,col)=>{x.fillStyle=col;x.fillRect(a,b,w,h)};
+ const tri=(a,b,c2,d,e,f,col)=>{x.fillStyle=col;x.beginPath();x.moveTo(a,b);x.lineTo(c2,d);x.lineTo(e,f);x.closePath();x.fill()};
+ switch(t){
+ case"moon":x.fillStyle=c;x.beginPath();x.arc(0,0,s,Math.PI*.35,Math.PI*1.65);x.quadraticCurveTo(s*.75,0,Math.cos(Math.PI*.35)*s,Math.sin(Math.PI*.35)*s);x.closePath();x.fill();break;
+ case"sun":circ(0,0,s,c);x.strokeStyle=c;x.lineWidth=5;for(let i=0;i<8;i++){const a=i*Math.PI/4;x.beginPath();x.moveTo(Math.cos(a)*s*1.15,Math.sin(a)*s*1.15);x.lineTo(Math.cos(a)*s*1.5,Math.sin(a)*s*1.5);x.stroke()}break;
+ case"star":x.fillStyle=c;x.beginPath();for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,r=i%2?s*.45:s;x[i?"lineTo":"moveTo"](Math.cos(a)*r,Math.sin(a)*r)}x.closePath();x.fill();break;
+ case"cloud":circ(-s*.6,4,s*.55,c);circ(0,-6,s*.75,c);circ(s*.65,4,s*.55,c);rect(-s*.9,0,s*1.8,s*.5,c);break;
+ case"bird":x.strokeStyle=c;x.lineWidth=4;x.beginPath();x.arc(-s*.5,0,s*.55,Math.PI*1.15,Math.PI*1.85);x.stroke();x.beginPath();x.arc(s*.5,0,s*.55,Math.PI*1.15,Math.PI*1.85);x.stroke();break;
+ case"lantern":x.strokeStyle="#ffd166";x.lineWidth=3;x.beginPath();x.moveTo(0,-70);x.lineTo(0,-s);x.stroke();x.fillStyle=c;x.beginPath();x.ellipse(0,0,s*.78,s,0,0,7);x.fill();x.strokeStyle="#0005";x.lineWidth=2;[-.45,0,.45].forEach(k=>{x.beginPath();x.ellipse(0,0,Math.abs(s*.78*k)+2,s,0,0,7);x.stroke()});rect(-8,-s-7,16,8,"#ffd166");rect(-2,s,4,16,"#ffd166");circ(0,0,s*.3,"#fff3b0");break;
+ case"stall":rect(-s*.55,-s*.1,s*1.1,s*.75,"#8a5a33");for(let i=0;i<6;i++)tri(-s*.68+i*s*.23,-s*.1,-s*.56+i*s*.23,-s*.52,-s*.44+i*s*.23,-s*.1,i%2?c:"#fff2d9");rect(-s*.5,s*.12,s,s*.14,"#6d4423");for(let i=0;i<5;i++)circ(-s*.36+i*s*.18,s*.02,s*.09,["#ff6b81","#ffa502","#2ed573","#eccc68","#ff4757"][i]);break;
+ case"melon":circ(0,0,s,c);x.strokeStyle="#0004";x.lineWidth=3;[-.5,0,.5].forEach(k=>{x.beginPath();x.ellipse(0,0,Math.abs(s*k)+2,s,0,0,7);x.stroke()});rect(-2,-s-8,4,9,"#5b8c3e");break;
+ case"drum":x.fillStyle=c;x.beginPath();x.ellipse(0,0,s,s*.82,0,0,7);x.fill();x.strokeStyle="#ffe9b8";x.lineWidth=4;x.beginPath();x.ellipse(0,0,s*.8,s*.62,0,0,7);x.stroke();circ(0,0,5,"#ffe9b8");break;
+ case"pot":x.fillStyle=c;x.beginPath();x.moveTo(-s*.7,-s*.5);x.quadraticCurveTo(-s,s*.6,0,s*.8);x.quadraticCurveTo(s,s*.6,s*.7,-s*.5);x.closePath();x.fill();rect(-s*.75,-s*.72,s*1.5,s*.24,"#8a5a10");break;
+ case"camel":x.fillStyle=c;x.beginPath();x.ellipse(0,0,s*1.05,s*.55,0,0,7);x.fill();circ(-s*.35,-s*.55,s*.38,c);circ(s*.25,-s*.6,s*.34,c);x.strokeStyle=c;x.lineWidth=s*.3;x.lineCap="round";x.beginPath();x.moveTo(s*.85,-s*.2);x.quadraticCurveTo(s*1.25,-s*.9,s*1.45,-s*1.05);x.stroke();circ(s*1.5,-s*1.08,s*.22,c);x.lineWidth=s*.18;[-.7,-.35,.45,.8].forEach(k=>{x.beginPath();x.moveTo(s*k,s*.4);x.lineTo(s*k,s*1.25);x.stroke()});break;
+ case"flag":x.strokeStyle="#eee";x.lineWidth=4;x.beginPath();x.moveTo(0,-s);x.lineTo(0,s*1.4);x.stroke();tri(0,-s,s*1.5,-s*.55,0,-s*.1,c);break;
+ case"cat":circ(0,0,s,c);tri(-s*.8,-s*.5,-s*.75,-s*1.25,-s*.15,-s*.8,c);tri(s*.8,-s*.5,s*.75,-s*1.25,s*.15,-s*.8,c);circ(-s*.35,-s*.1,3,"#ffd166");circ(s*.35,-s*.1,3,"#ffd166");x.strokeStyle=c;x.lineWidth=6;x.beginPath();x.arc(s*1.05,s*.4,s*.55,Math.PI,Math.PI*1.8);x.stroke();break;
+ case"yurt":rect(-s*.62,-s*.05,s*1.24,s*.72,"#fff");tri(-s*.75,-s*.05,0,-s*.78,s*.75,-s*.05,c);rect(-s*.16,s*.18,s*.32,s*.49,"#c0392b");x.strokeStyle="#c0392b";x.lineWidth=3;x.beginPath();x.moveTo(-s*.62,s*.28);x.lineTo(s*.62,s*.28);x.stroke();circ(0,-s*.78,6,"#c0392b");break;
+ case"tree":rect(-6,0,12,s*.8,"#6d4423");circ(0,-s*.45,s*.55,c);circ(-s*.45,-s*.1,s*.4,c);circ(s*.45,-s*.1,s*.4,c);break;
+ case"poplar":x.strokeStyle="#6d4423";x.lineWidth=9;x.lineCap="round";x.beginPath();x.moveTo(0,s*.75);x.quadraticCurveTo(8,0,-4,-s*.7);x.stroke();x.fillStyle=c;for(let i=0;i<7;i++){const yy=-s*.75+i*s*.2,ww=s*(.16+.05*Math.sin(i*2));x.beginPath();x.ellipse((i%2?10:-10),yy,ww,s*.17,(i%2?.5:-.5),0,7);x.fill()}break;
+ case"sheep":circ(-s*.4,0,s*.55,c);circ(0,-s*.25,s*.65,c);circ(s*.45,0,s*.55,c);circ(s*.95,-s*.15,s*.34,"#4a4a4a");circ(s*1.05,-s*.22,3.5,"#fff");x.strokeStyle="#4a4a4a";x.lineWidth=5;[-.4,.35].forEach(k=>{x.beginPath();x.moveTo(s*k,s*.45);x.lineTo(s*k,s*.95);x.stroke()});break;
+ case"horse":x.fillStyle=c;x.beginPath();x.ellipse(0,0,s*1.05,s*.52,0,0,7);x.fill();x.strokeStyle=c;x.lineWidth=s*.34;x.lineCap="round";x.beginPath();x.moveTo(s*.8,-s*.25);x.lineTo(s*1.3,-s*.95);x.stroke();x.save();x.translate(s*1.42,-s*1.02);x.rotate(.7);x.fillStyle=c;x.fillRect(-s*.14,-s*.5,s*.28,s*.85);x.restore();x.strokeStyle="#3b2412";x.lineWidth=s*.2;x.beginPath();x.moveTo(s*.72,-s*.55);x.lineTo(s*1.18,-s*1.15);x.stroke();x.strokeStyle=c;x.lineWidth=s*.17;[-.75,-.4,.45,.8].forEach(k=>{x.beginPath();x.moveTo(s*k,s*.4);x.lineTo(s*k,s*1.3);x.stroke()});x.strokeStyle="#3b2412";x.lineWidth=s*.16;x.beginPath();x.moveTo(-s*1.02,-s*.25);x.quadraticCurveTo(-s*1.3,s*.3,-s*1.15,s*.85);x.stroke();break;
+ case"fence":x.fillStyle=c;[-1,-.33,.33,1].forEach(k=>rect(s*k-4,-s*.55,8,s*1.1,c));rect(-s*1.15,-s*.35,s*2.3,7,c);rect(-s*1.15,s*.12,s*2.3,7,c);break;
+ case"flower":for(let i=0;i<6;i++){const a=i*Math.PI/3;circ(Math.cos(a)*s*.6,Math.sin(a)*s*.6,s*.5,c)}circ(0,0,s*.42,"#ffd93b");break;
+ case"rock":x.fillStyle=c;x.beginPath();x.moveTo(-s,s*.6);x.lineTo(-s*.55,-s*.45);x.lineTo(s*.25,-s*.7);x.lineTo(s,s*.1);x.lineTo(s*.8,s*.6);x.closePath();x.fill();break;
+ case"grass":x.strokeStyle=c;x.lineWidth=4;x.lineCap="round";[-.6,-.25,0,.3,.6].forEach((k,i)=>{x.beginPath();x.moveTo(s*k,s*.7);x.quadraticCurveTo(s*k*1.4,0,s*(k+(i%2?.35:-.35)),-s*.8);x.stroke()});break;
+ case"tent":tri(-s,s*.65,0,-s*.8,s,s*.65,c);tri(-s*.32,s*.65,0,-s*.05,s*.32,s*.65,"#5b2418");x.strokeStyle="#ffd166";x.lineWidth=3;x.beginPath();x.moveTo(0,-s*.8);x.lineTo(0,-s*1.15);x.stroke();tri(0,-s*1.15,s*.5,-s*1.02,0,-s*.9,"#ffd166");break;
+ }x.restore();}
+function render(){
+ const L=LEVELS[level],els=scene(L.kind),diffs=DIFFS[level];
+ [["cvL",false],["cvR",true]].forEach(([id,right])=>{
+  const x=$(id).getContext("2d");
+  const g=x.createLinearGradient(0,0,0,H);g.addColorStop(0,L.sky[0]);g.addColorStop(1,L.sky[1]);x.fillStyle=g;x.fillRect(0,0,W,H);
+  x.fillStyle=L.ground;x.fillRect(0,378,W,H-378);
+  x.fillStyle="#00000018";for(let i=0;i<26;i++)x.fillRect((i*97)%W,392+(i*53)%76,34,5);
+  if(L.kind==="market"){x.strokeStyle="#ffd166aa";x.lineWidth=2;x.beginPath();x.moveTo(0,88);x.quadraticCurveTo(W/2,150,W,82);x.stroke();
+   for(let i=0;i<14;i++){const px=24+i*46,py=92+Math.sin(i/13*Math.PI)*34;x.fillStyle=["#ff4757","#ffa502","#2ed573","#54a0ff"][i%4];x.beginPath();x.arc(px,py,7,0,7);x.fill()}}
+  if(L.kind==="grass"){x.fillStyle="#7cc464";x.beginPath();x.ellipse(120,400,260,44,0,Math.PI,0);x.fill();x.beginPath();x.ellipse(540,405,280,50,0,Math.PI,0);x.fill()}
+  els.forEach((e,i)=>{
+   let[t,px,py,s,c]=e;
+   if(right){const d=diffs.find(d=>d.i===i);if(d){if(d.hide)return;if(d.c)c=d.c;if(d.dx)px+=d.dx;if(d.dy)py+=d.dy}}
+   drawEl(x,t,px,py,s,c);});
+  // found rings on both boards
+  diffs.forEach((d,k)=>{if(!found.has(k))return;const e=els[d.i];
+   x.strokeStyle="#00ff9d";x.lineWidth=6;x.shadowColor="#00ff9d";x.shadowBlur=14;
+   x.beginPath();x.arc(e[1]+(right&&d.dx?d.dx:0),e[2]+(right&&d.dy?d.dy:0),Math.min(54,Math.max(34,e[3]*.95)),0,7);x.stroke();x.shadowBlur=0;
+   x.fillStyle="#00ff9d";x.font="bold 26px sans-serif";x.fillText("✓",e[1]-9,e[2]-Math.max(38,e[3]) )});
+  if(hintIdx>=0&&right){const e=els[diffs[hintIdx].i];x.strokeStyle="#ffe600";x.lineWidth=7;x.setLineDash([14,10]);
+   x.beginPath();x.arc(e[1],e[2],58,0,7);x.stroke();x.setLineDash([]);
+   x.fillStyle="#ffe600";x.font="bold 30px sans-serif";x.fillText("💡 这里!",e[1]-52,e[2]-70)}
+ });
+ $("found").textContent=found.size;$("left").textContent=7-found.size;$("hints").textContent=hints;
+ $("levelPill").textContent="第 "+(level+1)+" 关 · "+L.name;
+ $("hintBtn").disabled=hints<=0||!playing;
+}
+function fmt(s){return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")}
+function startLevel(n){level=n;found=new Set();hints=2;secs=0;hintIdx=-1;playing=true;$("overlay").style.display="none";
+ $("msg").textContent="第 "+(n+1)+" 关「"+LEVELS[n].name+"」：7 处不同，点任意一边！";$("time").textContent="0:00";
+ clearInterval(timer);timer=setInterval(()=>{if(playing){secs++;$("time").textContent=fmt(secs)}},1000);render()}
+function win(){playing=false;clearInterval(timer);totalSecs+=secs;
+ const stars=secs<=75?"★★★":secs<=140?"★★☆":"★☆☆";
+ [523,659,784,1046].forEach((f,i)=>setTimeout(()=>beep(f,.22,"triangle",.18),i*140));
+ $("ovTitle").textContent=level<2?"🎉 第 "+(level+1)+" 关过关！":"🏆 全部通关！";
+ $("ovStars").textContent=stars;
+ $("ovText").textContent="用时 "+fmt(secs)+" · 找到全部 7 处"+(level<2?"":" · 三关总用时 "+fmt(totalSecs));
+ $("nextBtn").textContent=level<2?"下一关 ▶":"再玩一遍 ↻";
+ $("overlay").style.display="flex";render()}
+function clickBoard(ev){if(!playing)return;const r=ev.target.getBoundingClientRect();
+ const px=(ev.clientX-r.left)*W/r.width,py=(ev.clientY-r.top)*H/r.height;
+ const els=scene(LEVELS[level].kind),diffs=DIFFS[level];
+ for(let k=0;k<7;k++){if(found.has(k))continue;const e=els[diffs[k].i];
+  if(Math.hypot(px-e[1],py-e[2])<=Math.max(44,e[3]*1.05)){found.add(k);hintIdx=-1;beep(880,.15,"triangle",.2);setTimeout(()=>beep(1320,.18,"triangle",.18),90);
+   $("msg").textContent="✅ 找到一处！还剩 "+(7-found.size)+" 处";render();if(found.size===7)setTimeout(win,450);return}}
+ secs+=5;$("time").textContent=fmt(secs);beep(180,.2,"sawtooth",.12);
+ $("msg").textContent="❌ 这里一样哦，扣 5 秒";render()}
+$("cvL").addEventListener("click",clickBoard);$("cvR").addEventListener("click",clickBoard);
+$("hintBtn").onclick=()=>{if(hints<=0||!playing)return;hints--;const rest=[0,1,2,3,4,5,6].filter(k=>!found.has(k));
+ hintIdx=rest[Math.floor(Math.random()*rest.length)];beep(1046,.2,"sine",.15);
+ $("msg").textContent="💡 提示：看右图黄色虚线圈！";render();setTimeout(()=>{hintIdx=-1;render()},2600)};
+$("restartBtn").onclick=()=>startLevel(level);
+$("nextBtn").onclick=()=>{if(level<2)startLevel(level+1);else{totalSecs=0;startLevel(0)}};
+startLevel(0);
+// screenshot staging: ?shot=1..4
+const shot=new URLSearchParams(location.search).get("shot");
+if(shot==="2"){found=new Set([0,2,4]);secs=47;$("time").textContent="0:47";$("msg").textContent="✅ 已找到 3 处，还剩 4 处！";render()}
+if(shot==="3"){found=new Set([0,2]);hints=1;hintIdx=5;secs=83;$("time").textContent="1:23";$("msg").textContent="💡 提示：看右图黄色虚线圈！";render()}
+if(shot==="4"){found=new Set([0,1,2,3,4,5,6]);secs=96;totalSecs=96;$("time").textContent="1:36";render();win()}
+</script></body></html>
